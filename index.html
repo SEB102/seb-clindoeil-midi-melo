@@ -226,7 +226,7 @@ const mval = id => Math.round(+$(id).value) || 0;
 function updateOut() {
   const o = $('out').value, midi = o === 'midi', audio = o === 'audio';
   $('midiOpts').hidden = o === 'osc'; $('oscOpts').hidden = o !== 'osc'; $('volRow').hidden = !audio;
-  $('mkindRow').hidden = audio; $('mchRow').hidden = audio;
+  $('mkindRow').hidden = audio; $('mchRow').hidden = audio; $('mportRow').hidden = !midi;
   $('mnRow').hidden = audio || $('mkind').value !== 'cc';
   $('noteOpts').hidden = !audio && $('mkind').value !== 'note';
   if (!audio) audioMute();
