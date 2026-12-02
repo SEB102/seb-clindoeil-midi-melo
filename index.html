@@ -115,7 +115,8 @@
     </div>
     <div class="row" id="volRow" hidden><span>Volume <b id="volV">0.30</b></span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.3"></div>
     <div class="row"><span>Pause / Reprise par le regard</span><select id="gz"><option value="off">Désactivé</option><option value="left">Regard à gauche</option><option value="right">Regard à droite</option></select></div>
-    <label class="chk"><input type="checkbox" id="vflow"> Flux variable (au hasard après chaque note)</label>
+    <!-- Flux variable : masqué pour le moment (retirer l'attribut hidden pour le réafficher) -->
+    <label class="chk" hidden><input type="checkbox" id="vflow"> Flux variable (au hasard après chaque note)</label>
     <div id="vflowOpts" hidden>
       <div class="row"><span>Flux mini (ms)</span><input type="number" id="vfmin" value="200" min="0" max="5000" step="10"></div>
       <div class="row"><span>Flux maxi (ms)</span><input type="number" id="vfmax" value="1000" min="0" max="5000" step="10"></div>
