@@ -114,6 +114,7 @@
       <div class="row" id="mnRow"><span id="mnLabel">Numéro de contrôleur</span><input type="number" id="mn" value="1" min="0" max="127"></div>
     </div>
     <div class="row" id="volRow" hidden><span>Volume <b id="volV">0.30</b></span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.3"></div>
+    <div class="row"><span>Pause / Reprise par le regard</span><select id="gz"><option value="off">Désactivé</option><option value="left">Regard à gauche</option><option value="right">Regard à droite</option></select></div>
     <div class="row"><span>Flux <b id="flowV">400 ms</b></span><input type="range" id="flow" min="0" max="1000" step="10" value="400" title="Délai minimal entre deux messages (ms) : plus c'est grand, plus c'est lent"></div>
     <div class="row"><span>Valeur <b id="oscV">127</b></span><div class="bar"><i id="barV"></i></div></div>
     <div class="row"><span>Connexion <b id="wsS">…</b></span></div>
@@ -179,14 +180,30 @@ let latest = null, lastFlowT = 0;
 $('flow').oninput = () => { const f = +$('flow').value; $('flowV').textContent = f ? f + ' ms' : 'libre'; };
 function sendValue(v) { latest = v; }
 let paused = false;
-$('pause').onclick = () => {
+function togglePause() {
   paused = !paused;
   $('pause').textContent = paused ? '▶ Reprise' : '⏸ Pause';
   $('pause').classList.toggle('on', paused);
   latest = null;
   if (paused) { releaseNote(); audioMute(); }          // coupe la note en cours
   else { lastSent = -1; lastAudioN = -1; }             // à la reprise, la position courante est renvoyée
-};
+}
+$('pause').onclick = togglePause;
+// Regard franc tout à gauche ou tout à droite (au choix), tenu ~0,4 s : bascule Pause / Reprise.
+// Pour rebasculer, il faut d'abord revenir vers le centre. Gauche / droite = sens de l'iris dessiné à l'écran.
+let gzSince = null, gzArmed = true;
+function gazeToggle(now) {
+  const m = $('gz').value;
+  if (m === 'off') { gzSince = null; gzArmed = true; return; }
+  const d = m === 'left' ? gazeX : -gazeX;               // gazeX > 0 : l'iris est dessiné vers la gauche
+  if (d >= 0.8) {
+    if (gzSince === null) gzSince = now;
+    else if (gzArmed && now - gzSince >= 400) { gzArmed = false; togglePause(); }
+  } else {
+    gzSince = null;
+    if (d <= 0.3) gzArmed = true;
+  }
+}
 setInterval(() => {
   if (paused || latest === null) return;
   const now = performance.now();
@@ -507,6 +524,7 @@ function frame() {
       if (Math.max(scoreL, scoreR) < 0.35) {
         const g = gazeScores(get);
         gazeX = Math.max(-1, Math.min(1, (g.right - g.left) * 1.6));
+        gazeToggle(now);
       }
       sendValue(openness127(blinkScore(scoreL, scoreR, mode)));
     }
