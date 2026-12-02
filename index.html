@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SEB-CLINDOEIL-MIDI-MÉLO</title>
+<style>
+  :root { --bg:#0e0f12; --fg:#e8e8ea; --mut:#8b8d96; --acc:#00e5ff; --card:#181a20; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 -apple-system,system-ui,sans-serif; padding:16px 16px 90px; display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+  h1 { font-size:18px; margin:0 0 12px; letter-spacing:.08em; text-align:center; }
+  .wrap { display:grid; grid-template-columns:1fr 640px 1fr; gap:16px; align-items:start; width:100%; }
+  .wrap .panel { grid-column:1; grid-row:1; justify-self:start; }
+  .wrap .vid { grid-column:2; grid-row:1; }
+  @media (max-width:1000px) { .wrap { grid-template-columns:minmax(0,1fr); justify-items:center; } .wrap .panel, .wrap .vid { grid-column:1; justify-self:center; } .wrap .vid { grid-row:1; } .wrap .panel { grid-row:2; } }
+  .vid { position:relative; width:640px; max-width:100%; background:transparent; overflow:hidden; }
+  canvas { display:block; width:100%; height:auto; border-radius:50%; }   /* cadre ovale : horizontal (yeux) ou vertical (visage) */
+  .panel { width:300px; max-width:100%; background:var(--card); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:12px; }
+  button, select, label.btn { background:#262932; color:var(--fg); border:1px solid #363a46; border-radius:8px; padding:8px 10px; font:inherit; cursor:pointer; text-align:center; }
+  button.main { background:var(--acc); color:#001317; border-color:var(--acc); font-weight:600; padding:9px 12px; }
+  button:disabled { opacity:.4; cursor:default; }
+  .row { display:flex; flex-direction:column; gap:4px; }
+  .row span { display:flex; justify-content:space-between; color:var(--mut); font-size:13px; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .bar { height:8px; background:#262932; border-radius:4px; position:relative; overflow:hidden; }
+  .bar i { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--acc); }
+  #status { color:var(--mut); font-size:13px; min-height:1.4em; }
+  .slot { border-top:1px solid #2a2d38; padding-top:10px; display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .slot h3 { grid-column:1/-1; margin:0; font-size:13px; font-weight:600; letter-spacing:.06em; }
+  .slot .sname { grid-column:1/-1; color:var(--mut); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chk { display:flex; align-items:center; gap:8px; cursor:pointer; }
+  .chk input { accent-color:var(--acc); width:16px; height:16px; }
+  details.spoiler { background:#20232b; border-radius:8px; padding:8px 10px; }
+  details.spoiler > summary { cursor:pointer; font-size:14px; }
+  details.spoiler[open] > summary { margin-bottom:10px; }
+  details.spoiler > :not(summary) { margin-top:10px; }
+  /* Plein écran : seule l'image animée reste visible */
+  .vid:fullscreen, .vid:-webkit-full-screen, .vid.pseudo-fs { position:fixed; inset:0; z-index:50; width:100vw; max-width:none; height:100vh; border-radius:0; background:#000; display:flex; align-items:center; justify-content:center; }
+  .vid:fullscreen canvas, .vid:-webkit-full-screen canvas, .vid.pseudo-fs canvas { width:min(100vw, calc(100vh * 4 / 3)); height:min(100vh, calc(100vw * 3 / 4)); }
+  /* Icône discrète pour quitter le plein écran (en bas à droite) */
+  #exit-fs { display:none; }
+  .vid:fullscreen #exit-fs, .vid:-webkit-full-screen #exit-fs, .vid.pseudo-fs #exit-fs { display:flex; align-items:center; justify-content:center; position:absolute; right:14px; bottom:14px; z-index:7; width:38px; height:38px; padding:0; opacity:.45; background:rgba(0,0,0,.55); color:#fff; border-color:rgba(255,255,255,.35); }
+  #exit-fs:hover, #exit-fs:focus-visible { opacity:1; }
+  /* Visage entier : ovale vertical, plus étroit (canvas 480×640) */
+  .wrap .vid.portrait { width:min(100%, 440px); justify-self:center; }
+  .vid.portrait:fullscreen canvas, .vid.portrait:-webkit-full-screen canvas, .vid.portrait.pseudo-fs canvas { width:min(100vw, calc(100vh * 3 / 4)); height:min(100vh, calc(100vw * 4 / 3)); }
+  footer { position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--bg); border-top:1px solid #2a2d38; padding:8px 12px; text-align:center; color:var(--mut); font-size:12px; letter-spacing:.08em; line-height:1.7; }
+  input[type=text], input[type=number] { background:#262932; color:var(--fg); border:1px solid #363a46; border-radius:8px; padding:7px 9px; font:inherit; width:100%; }
+  [hidden] { display:none !important; }
+  /* Pause / Reprise : en bas à droite de l'image, décalé à gauche de l'icône de sortie en plein écran */
+  #pause { position:absolute; right:14px; bottom:14px; z-index:7; padding:8px 14px; background:rgba(0,0,0,.55); color:#fff; border-color:rgba(255,255,255,.35); opacity:.7; }
+  #pause:hover, #pause:focus-visible, #pause.on { opacity:1; }
+  #pause.on { background:var(--acc); color:#001317; border-color:var(--acc); font-weight:600; }
+  .vid:fullscreen #pause, .vid:-webkit-full-screen #pause, .vid.pseudo-fs #pause { right:62px; }
+  .duo { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  footer a { color:#a9b6ff; text-decoration:underline; text-underline-offset:3px; }
+  footer a:hover { color:#fff; }
+</style>
+</head>
+<body>
+<h1>SEB-CLINDOEIL-MIDI-MÉLO</h1>
+<div class="wrap">
+  <div class="vid">
+    <video id="video" playsinline muted style="display:none"></video>
+    <canvas id="view" width="640" height="480"></canvas>
+    <button id="pause" type="button" title="Suspendre / reprendre l'envoi des notes et des valeurs">⏸ Pause</button>
+    <button id="exit-fs" type="button" title="Quitter le plein écran" aria-label="Quitter le plein écran"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg></button>
+  </div>
+  <div class="panel">
+    <button class="main" id="start" hidden>Réessayer</button>
+    <div id="status"></div>
+
+    <button id="face" type="button">Regard 1</button>
+
+    <button id="fs" type="button">⛶ Plein écran</button>
+
+    <details class="spoiler"><summary>Image et yeux</summary>
+    <label class="chk"><input type="checkbox" id="showcam"> Image caméra</label>
+
+    <div class="row"><span>Œil gauche</span><div class="bar"><i id="barL"></i></div></div>
+    <div class="row"><span>Œil droit</span><div class="bar"><i id="barR"></i></div></div>
+
+    <select id="mode">
+      <option value="both">Les deux yeux</option>
+      <option value="either">N'importe quel œil</option>
+      <option value="left">Œil gauche seul</option>
+      <option value="right">Œil droit seul</option>
+    </select>
+    </details>
+
+    <div class="row"><span>Sortie</span><select id="out"><option value="midi">MIDI (Live, GarageBand…)</option><option value="osc">OSC</option><option value="audio" selected>Audio (piano)</option></select></div>
+    <div id="midiOpts">
+      <div class="row" id="mportRow"><span>Port MIDI <b id="mportS"></b></span><select id="mport"></select></div>
+      <div class="row" id="mkindRow"><span>Type de message</span><select id="mkind"><option value="note" selected>Note</option><option value="cc">Contrôleur (CC)</option></select></div>
+      <div id="noteOpts">
+        <div class="row"><span>Gamme</span><select id="mscale">
+          <option value="chrom">Chromatique</option>
+          <option value="M" selected>Majeur</option>
+          <option value="mh">min. harm.</option>
+          <option value="Penta">Pentatonique majeure</option>
+          <option value="PentaMin">Pentatonique mineure</option>
+          <option value="Myx">Mixolydien</option>
+          <option value="Dor">Dorien</option>
+        </select></div>
+        <div class="row"><span>Fondamentale</span><select id="mroot">
+          <option value="0">DO</option><option value="1">DO#/RÉB</option><option value="2">RÉ</option><option value="3">RÉ#/MIB</option>
+          <option value="4">MI</option><option value="5">FA</option><option value="6">FA#/SOLB</option><option value="7">SOL</option>
+          <option value="8">SOL#/LAB</option><option value="9">LA</option><option value="10">LA#/SIB</option><option value="11">SI</option>
+        </select></div>
+        <div class="row"><span>Note mini</span><div class="duo"><select id="mminN"></select><select id="mminO"></select></div></div>
+        <div class="row"><span>Note maxi</span><div class="duo"><select id="mmaxN"></select><select id="mmaxO"></select></div></div>
+      </div>
+      <div class="row" id="mchRow"><span>Canal MIDI</span><input type="number" id="mch" value="1" min="1" max="16"></div>
+      <div class="row" id="mnRow"><span id="mnLabel">Numéro de contrôleur</span><input type="number" id="mn" value="1" min="0" max="127"></div>
+    </div>
+    <div class="row" id="volRow" hidden><span>Volume <b id="volV">0.30</b></span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.3"></div>
+    <div class="row"><span>Flux <b id="flowV">400 ms</b></span><input type="range" id="flow" min="0" max="1000" step="10" value="400" title="Délai minimal entre deux messages (ms) : plus c'est grand, plus c'est lent"></div>
+    <div class="row"><span>Valeur <b id="oscV">127</b></span><div class="bar"><i id="barV"></i></div></div>
+    <div class="row"><span>Connexion <b id="wsS">…</b></span></div>
+    <details class="spoiler" id="oscOpts"><summary>Destination OSC</summary>
+    <div class="row"><span>Adresse IP</span><input type="text" id="oHost" value="127.0.0.1"></div>
+    <div class="row"><span>Port</span><input type="number" id="oPort" value="7400" min="1" max="65535"></div>
+    <div class="row"><span>Adresse OSC</span><input type="text" id="oAddr" value="/clindoeil"></div>
+    </details>
+  </div>
+</div>
+
+<footer>
+  SEB-CLINDOEIL · Sébastien Gay · Décembre 2026 · <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">Licence CC BY-NC 4.0</a><br>
+  Piano : <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano</a> par Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>) · Détection : <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker" target="_blank" rel="noopener">MediaPipe Face Landmarker</a> par Google (<a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>)
+</footer>
+
+<script src="Tone.js"></script>
+<script src="clindoeil-core.js"></script>
+<script type="module">
+import { FaceLandmarker, FilesetResolver } from "./vision_bundle.mjs";
+const { blinkScore, gazeScores } = Clindoeil;
+
+const $ = id => document.getElementById(id);
+const video = $('video'), view = $('view'), ctx = view.getContext('2d');
+const status = t => $('status').textContent = t;
+
+let mode = 'both', showCam = false;
+let scoreL = 0, scoreR = 0, gazeX = 0;
+
+// Quatre images : Visage 1 (noir) / Visage 2 (blanc) = visage entier ; Regard 1 / Regard 2 = les yeux seuls
+const FACES = [
+  { name:'Visage 1', mode:'face', bg:'#dde5ee', skin:'#7a4e36', shade:'#62402c', sclera:'#f3efe6', iris1:'#7a4a22', iris2:'#4e2b12', pupil:'#050302', lid:'#6d4630', line:'#0a0504', hair:'#15100d', brow:'#120c0a', lip:'#5e2f2b', lip2:'#7b413a', shirt:'#2f4a6b', afro:true },
+  { name:'Visage 2', mode:'face', bg:'#dde5ee', skin:'#f1cfb6', shade:'#e2b99d', sclera:'#f6f6f2', iris1:'#3b82c4', iris2:'#2a66a3', pupil:'#05070a', lid:'#e6bda1', line:'#2a1a14', hair:'#5a3d29', brow:'#4a3222', lip:'#c4736c', lip2:'#d98a82', shirt:'#6b3b3b', afro:false },
+  { name:'Regard 1', mode:'eyes', bg:'#7d543b', sclera:'#f3efe6', iris1:'#7a4a22', iris2:'#4e2b12', pupil:'#050302', lid:'#5f3d2b', line:'#0a0504' },
+  { name:'Regard 2', mode:'eyes', bg:'#f1cfb6', sclera:'#f6f6f2', iris1:'#3b82c4', iris2:'#2a66a3', pupil:'#05070a', lid:'#dfa180', line:'#2a1a14' }
+];
+let faceIdx = 2, P = FACES[2];   // par défaut : Regard 1
+// ── Pont OSC : la page envoie la valeur 0..127 au serveur (WebSocket), qui la relaie en OSC/UDP ──
+// Page hébergée (GitHub) : le pont OSC / port virtuel est le serveur local (lancer.command), joignable sur localhost
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const WS_URL = LOCAL ? 'ws://' + location.host + '/ws' : 'ws://localhost:8802/ws';
+let ws = null, lastSent = -1;
+function connectWS() {
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => { $('wsS').textContent = 'OK'; lastSent = -1; pushDest(); refreshPorts(); };
+  ws.onclose = () => { $('wsS').textContent = LOCAL ? 'coupée' : 'absent (serveur local non lancé : OSC indisponible)'; refreshPorts(); setTimeout(connectWS, LOCAL ? 1000 : 4000); };
+  ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.type === 'dest') { $('oHost').value = m.host; $('oPort').value = m.port; $('oAddr').value = m.address; } } catch (_) {} };
+}
+function pushDest() {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'dest', host: $('oHost').value.trim(), port: +$('oPort').value, address: $('oAddr').value.trim() }));
+}
+for (const id of ['oHost', 'oPort', 'oAddr']) $(id).onchange = pushDest;
+// 127 = yeux grands ouverts, 0 = yeux fermés ; envoyé à chaque changement de valeur entière
+function rawSend(v) {
+  if ($('out').value === 'audio') return;   // l'audio est géré par audioUpdate
+  if ($('out').value === 'midi') return sendMidi(v);
+  if (v === lastSent) return;
+  $('oscV').textContent = v; $('barV').style.width = (v / 127 * 100) + '%';
+  if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'v', v })); lastSent = v; }
+}
+// Flux : au plus un message tous les X ms (0 = libre) ; la dernière valeur reçue part dès que le délai est écoulé
+let latest = null, lastFlowT = 0;
+$('flow').oninput = () => { const f = +$('flow').value; $('flowV').textContent = f ? f + ' ms' : 'libre'; };
+function sendValue(v) { latest = v; }
+let paused = false;
+$('pause').onclick = () => {
+  paused = !paused;
+  $('pause').textContent = paused ? '▶ Reprise' : '⏸ Pause';
+  $('pause').classList.toggle('on', paused);
+  latest = null;
+  if (paused) { releaseNote(); audioMute(); }          // coupe la note en cours
+  else { lastSent = -1; lastAudioN = -1; }             // à la reprise, la position courante est renvoyée
+};
+setInterval(() => {
+  if (paused || latest === null) return;
+  const now = performance.now();
+  if (now - lastFlowT < +$('flow').value) return;
+  const v = latest; latest = null; lastFlowT = now; rawSend(v); audioUpdate(v);
+}, 5);
+// ── Sortie audio : piano (Salamander Grand Piano via Tone.js, comme les web-thérémines) ──
+// La hauteur suit la même répartition que les notes MIDI (gamme, note mini / maxi). Une note est jouée à chaque changement de note.
+const GAIN_MAKEUP_PIANO = 5.01;   // même compensation de niveau que les web-thérémines
+let piano = null, pianoGain = null, pianoReady = false, lastAudioN = -1;
+function initPiano() {
+  if (piano || !window.Tone) return;
+  pianoGain = new Tone.Gain(+$('vol').value * GAIN_MAKEUP_PIANO).toDestination();
+  piano = new Tone.Sampler({
+    urls: { C4: 'piano-C4.mp3', 'D#4': 'piano-Ds4.mp3', 'F#4': 'piano-Fs4.mp3', A4: 'piano-A4.mp3' },
+    baseUrl: './', attack: 0, release: 0.7,
+    onload: () => { pianoReady = true; },
+    onerror: e => console.error('Chargement du piano impossible', e)
+  }).connect(pianoGain);
+}
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, () => { if (window.Tone) Tone.start(); }, { passive: true });
+initPiano();
+function audioUpdate(v) {
+  if ($('out').value !== 'audio' || !pianoReady) return;
+  const list = noteList(); if (!list.length) return;
+  const n = list[Math.round(v / 127 * (list.length - 1))];
+  if (n === lastAudioN) return;
+  lastAudioN = n;
+  piano.triggerAttackRelease(440 * Math.pow(2, (n - 69) / 12), 0.55, undefined, 1);
+}
+function audioMute() { if (piano && pianoReady) piano.releaseAll(); lastAudioN = -1; }
+$('vol').oninput = () => { const x = +$('vol').value; $('volV').textContent = x.toFixed(2); if (pianoGain) pianoGain.gain.value = x * GAIN_MAKEUP_PIANO; };
+// ── Sortie MIDI directe : port virtuel « SEB-CLINDOEIL » ──
+// Contrôleur : la valeur 0..127 suit la paupière. Note : elle est répartie sur les notes de la gamme choisie.
+let noteOn = false;
+const mval = id => Math.round(+$(id).value) || 0;
+function updateOut() {
+  const o = $('out').value, midi = o === 'midi', audio = o === 'audio';
+  $('midiOpts').hidden = o === 'osc'; $('oscOpts').hidden = o !== 'osc'; $('volRow').hidden = !audio;
+  $('mkindRow').hidden = audio; $('mchRow').hidden = audio;
+  $('mnRow').hidden = audio || $('mkind').value !== 'cc';
+  $('noteOpts').hidden = !audio && $('mkind').value !== 'note';
+  if (!audio) audioMute();
+  if (midi) initWebMidi();
+  releaseNote(); lastSent = -1;
+}
+// ── Sortie MIDI : port virtuel du serveur local (« srv ») ou ports Web MIDI du navigateur (Chrome / Edge : IAC, etc.) ──
+let midiAccess = null;
+function refreshPorts() {
+  const sel = $('mport'), prev = sel.value; sel.innerHTML = '';
+  const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
+  if (ws && ws.readyState === 1) add('srv', 'SEB-CLINDOEIL (port virtuel, serveur local)');
+  if (midiAccess) for (const o of midiAccess.outputs.values()) add('wm:' + o.id, o.name);
+  if (!sel.options.length) add('', 'Aucun port disponible');
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+async function initWebMidi() {
+  if (midiAccess) return;
+  if (!navigator.requestMIDIAccess) { $('mportS').textContent = '(Web MIDI absent de ce navigateur)'; return; }
+  try { midiAccess = await navigator.requestMIDIAccess(); midiAccess.onstatechange = refreshPorts; $('mportS').textContent = ''; }
+  catch (e) { $('mportS').textContent = '(accès MIDI refusé)'; }
+  refreshPorts();
+}
+function midiReady() {
+  const p = $('mport').value;
+  if (p === 'srv') return !!(ws && ws.readyState === 1);
+  if (p.startsWith('wm:')) return !!(midiAccess && midiAccess.outputs.get(p.slice(3)));
+  return false;
+}
+function midiOut({ kind, on, ch, n, v }) {
+  const p = $('mport').value;
+  if (p === 'srv') ws.send(JSON.stringify({ type: 'midi', kind, on, ch, n, v }));
+  else midiAccess.outputs.get(p.slice(3)).send([(kind === 'cc' ? 0xB0 : (on ? 0x90 : 0x80)) | ((ch - 1) & 15), n & 127, v & 127]);
+}
+$('mport').onfocus = () => releaseNote();
+function releaseNote() {
+  if (noteOn && midiReady()) midiOut({ kind: 'note', on: false, ch: lastCh, n: lastN, v: 0 });
+  noteOn = false;
+}
+let lastCh = 1, lastN = 1;
+for (const id of ['out', 'mkind']) $(id).onchange = updateOut;
+for (const id of ['mch', 'mn', 'mscale', 'mroot', 'mminN', 'mminO', 'mmaxN', 'mmaxO']) $(id).onchange = () => { releaseNote(); updateOut(); };
+const SCALES = { chrom: [0,1,2,3,4,5,6,7,8,9,10,11], M: [0,2,4,5,7,9,11], mh: [0,2,3,5,7,8,11], Penta: [0,2,4,7,9], PentaMin: [0,3,5,7,10], Myx: [0,2,4,5,7,9,10], Dor: [0,2,3,5,7,9,10] };
+const NOMS = ['DO','DO#','RÉ','RÉ#','MI','FA','FA#','SOL','SOL#','LA','LA#','SI'];
+const midiName = m => NOMS[m % 12] + (Math.floor(m / 12) - 1);
+// Notes mini / maxi : un champ pour la note (DO à SI), un pour l'octave (1 à 5) ; DO4 = 60
+for (const p of ['mmin', 'mmax']) {
+  NOMS.forEach((n, k) => { const o = document.createElement('option'); o.value = k; o.textContent = n; $(p + 'N').appendChild(o); });
+  for (let oc = 1; oc <= 5; oc++) { const o = document.createElement('option'); o.value = oc; o.textContent = oc; $(p + 'O').appendChild(o); }
+}
+$('mminO').value = 3; $('mmaxO').value = 4;
+const noteOf = p => (+$(p + 'O').value + 1) * 12 + +$(p + 'N').value;
+function noteList() {
+  let lo = Math.max(0, Math.min(127, noteOf('mmin'))), hi = Math.max(0, Math.min(127, noteOf('mmax')));
+  if (lo > hi) [lo, hi] = [hi, lo];
+  const iv = SCALES[$('mscale').value], root = +$('mroot').value, out = [];
+  for (let n = lo; n <= hi; n++) if (iv.includes(((n - root) % 12 + 12) % 12)) out.push(n);
+  return out;
+}
+function sendMidi(v) {
+  const kind = $('mkind').value;
+  if (kind === 'cc') {
+    if (v === lastSent) return;
+    if (midiReady()) { midiOut({ kind: 'cc', ch: mval('mch'), n: mval('mn'), v }); lastSent = v; }
+    $('oscV').textContent = v; $('barV').style.width = (v / 127 * 100) + '%';
+  } else {
+    // Note : la valeur 0..127 est répartie sur les notes de la gamme entre note mini et note maxi
+    const list = noteList(); if (!list.length) return;
+    const n = list[Math.round(v / 127 * (list.length - 1))];
+    if (noteOn && n === lastN && mval('mch') === lastCh) return;
+    const ch = mval('mch');
+    if (midiReady()) {
+      if (noteOn) midiOut({ kind: 'note', on: false, ch: lastCh, n: lastN, v: 0 });
+      midiOut({ kind: 'note', on: true, ch, n, v: 100 });
+      lastCh = ch; lastN = n; noteOn = true;
+    }
+    $('oscV').textContent = midiName(n); $('barV').style.width = (v / 127 * 100) + '%';
+  }
+}
+updateOut();
+connectWS();
+
+$('mode').onchange = e => { mode = e.target.value; };
+// Plein écran : l'image seule. L'app S'OUVRE en plein cadre (navigateur : plein écran réel impossible sans geste).
+// Sortie : petite icône en bas à droite (ou Échap). Le bouton « ⛶ Plein écran » du panneau passe en vrai plein écran.
+const vidBox = document.querySelector('.vid');
+const fsActive = () => document.fullscreenElement || document.webkitFullscreenElement || vidBox.classList.contains('pseudo-fs');
+function exitFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (document.webkitFullscreenElement) document.webkitExitFullscreen();
+  vidBox.classList.remove('pseudo-fs');
+}
+function toggleFullscreen() {
+  if (fsActive()) { exitFullscreen(); return; }
+  const req = vidBox.requestFullscreen || vidBox.webkitRequestFullscreen;
+  if (req) { try { const r = req.call(vidBox); if (r && r.catch) r.catch(() => vidBox.classList.add('pseudo-fs')); } catch (e) { vidBox.classList.add('pseudo-fs'); } }
+  else vidBox.classList.add('pseudo-fs');
+}
+$('fs').onclick = toggleFullscreen;
+$('exit-fs').onclick = exitFullscreen;
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && vidBox.classList.contains('pseudo-fs')) exitFullscreen(); });
+$('face').onclick = () => { faceIdx = (faceIdx + 1) % FACES.length; P = FACES[faceIdx]; $('face').textContent = P.name; };
+$('showcam').onchange = e => { showCam = e.target.checked; };
+
+// ── Yeux dessinés (image caméra masquée) ─────────────────────────────────
+// Un clignement réel n'atteint presque jamais 1 : à partir de 0.8 la paupière est complètement fermée (plus de blanc ni d'iris visibles)
+const lidOf = s => Math.min(1, s * 1.25);
+function drawEye(cx, cy, closure, gx, big) {
+  const w = 125, h = 88;
+  const ctrlOpen = cy - 2 * h;
+  const lidCtrl = ctrlOpen + closure * 4 * h;       // bord de la paupière
+  const crease = ctrlOpen - 40;                         // haut de la paupière
+  const almond = () => {
+    ctx.beginPath();
+    ctx.moveTo(cx - w, cy);
+    ctx.quadraticCurveTo(cx, ctrlOpen, cx + w, cy);
+    ctx.quadraticCurveTo(cx, cy + 2 * h, cx - w, cy);
+    ctx.closePath();
+  };
+  // globe oculaire
+  ctx.save(); almond(); ctx.clip();
+  ctx.fillStyle = P.sclera; ctx.fillRect(cx - w, cy - 2 * h, 2 * w, 4 * h);
+  const ox = cx - gx * 48;                                // l'iris suit le regard
+  ctx.beginPath(); ctx.arc(ox, cy + 2, 52, 0, Math.PI * 2); ctx.fillStyle = P.iris1; ctx.fill();
+  ctx.beginPath(); ctx.arc(ox, cy + 2, 40, 0, Math.PI * 2); ctx.fillStyle = P.iris2; ctx.fill();
+  ctx.beginPath(); ctx.arc(ox, cy + 2, 22, 0, Math.PI * 2); ctx.fillStyle = P.pupil; ctx.fill();
+  ctx.beginPath(); ctx.arc(ox - 16, cy - 16, 11, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(ox + 14, cy + 16, 5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fill();
+  // paupière supérieure (peau), du pli jusqu'au bord mobile
+  ctx.beginPath();
+  ctx.moveTo(cx - w - 6, cy);
+  ctx.quadraticCurveTo(cx, crease, cx + w + 6, cy);
+  ctx.lineTo(cx + w, cy);
+  ctx.quadraticCurveTo(cx, lidCtrl, cx - w, cy);
+  ctx.closePath();
+  ctx.fillStyle = P.lid; ctx.fill();
+  ctx.restore();
+  // contour bas
+  ctx.lineWidth = 4; ctx.strokeStyle = P.line; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cx - w, cy); ctx.quadraticCurveTo(cx, cy + 2 * h, cx + w, cy); ctx.stroke();
+  // bord de la paupière
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(cx - w, cy); ctx.quadraticCurveTo(cx, lidCtrl, cx + w, cy); ctx.stroke();
+  // longs cils le long du bord, qui basculent vers le bas à la fermeture
+  const N = big ? 17 : 11;
+  for (let i = 0; i < N; i++) {
+    const t = 0.06 + 0.88 * i / (N - 1);
+    const px = (1 - t) * (1 - t) * (cx - w) + 2 * (1 - t) * t * cx + t * t * (cx + w);
+    const py = (1 - t) * (1 - t) * cy + 2 * (1 - t) * t * lidCtrl + t * t * cy;
+    const side = (px - cx) / w;                       // -1 gauche … +1 droite
+    const len = big ? 52 + 24 * Math.sin(Math.PI * t) + (i % 2 ? 0 : 8) : 34 + 14 * Math.sin(Math.PI * t) + (i % 2 ? 0 : 6);
+    const up = { x: side * 0.75, y: -1 }, down = { x: side * 0.35, y: 1 };
+    let dx = up.x * (1 - closure) + down.x * closure;
+    let dy = up.y * (1 - closure) + down.y * closure;
+    const m = Math.hypot(dx, dy); dx /= m; dy /= m;
+    const ex = px + dx * len, ey = py + dy * len;
+    const curl = 10 * Math.sign(side || 1) * (1 - closure * 0.6);
+    ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(px, py);
+    ctx.quadraticCurveTo(px + dx * len * 0.55 + curl * 0.4, py + dy * len * 0.55, ex + curl, ey);
+    ctx.stroke();
+  }
+}
+function headPath() { ctx.beginPath(); ctx.moveTo(320,40); ctx.bezierCurveTo(402,40,456,104,456,188); ctx.bezierCurveTo(456,282,404,394,320,396); ctx.bezierCurveTo(236,394,184,282,184,188); ctx.bezierCurveTo(184,104,238,40,320,40); ctx.closePath(); }
+function drawFullFace() {
+  const afro = P.afro;
+  ctx.save(); ctx.setTransform(1.1, 0, 0, 1.1, -112, 32);      // le dessin (640×480) est recadré dans le canvas portrait 480×640
+  ctx.fillStyle = P.bg; ctx.fillRect(-400, -200, 1500, 1100);
+  // épaules, cou, col
+  ctx.fillStyle = P.shirt; ctx.beginPath(); ctx.moveTo(60,480); ctx.bezierCurveTo(70,420,200,392,320,392); ctx.bezierCurveTo(440,392,570,420,580,480); ctx.closePath(); ctx.fill(); ctx.fillRect(60,470,520,300);
+  ctx.fillStyle = P.shade; ctx.beginPath(); ctx.moveTo(272,330); ctx.lineTo(368,330); ctx.lineTo(380,410); ctx.bezierCurveTo(350,430,290,430,260,410); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(262,408); ctx.quadraticCurveTo(320,445,378,408); ctx.stroke();
+  // cheveux derrière la tête
+  ctx.fillStyle = P.hair;
+  if (afro) { ctx.beginPath(); ctx.ellipse(320,136,160,108,0,0,Math.PI*2); ctx.fill(); for (let i = 0; i < 14; i++) { const t = Math.PI*(1.05+0.9*i/13); ctx.beginPath(); ctx.arc(320+Math.cos(t)*156,136+Math.sin(t)*104,20,0,Math.PI*2); ctx.fill(); } }
+  else { ctx.beginPath(); ctx.ellipse(320,120,146,100,0,0,Math.PI*2); ctx.fill(); }
+  // oreilles et tête
+  ctx.fillStyle = P.skin; for (const x of [184,456]) { ctx.beginPath(); ctx.ellipse(x,214,17,30,0,0,Math.PI*2); ctx.fill(); }
+  ctx.fillStyle = P.shade; for (const x of [186,454]) { ctx.beginPath(); ctx.ellipse(x,216,7,16,0,0,Math.PI*2); ctx.fill(); }
+  ctx.fillStyle = P.skin; headPath(); ctx.fill();
+  // nez
+  ctx.strokeStyle = P.shade; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(312,222); ctx.quadraticCurveTo(306,262,296,276); ctx.quadraticCurveTo(320,288,344,276); ctx.stroke();
+  ctx.fillStyle = P.shade; for (const x of [305,335]) { ctx.beginPath(); ctx.ellipse(x,278,6,4,0,0,Math.PI*2); ctx.fill(); }
+  // bouche (sourire) ; lèvres plus épaisses pour le visage 1
+  const L = afro ? { x0:264, x1:376, up:300, low:384, mid:326 } : { x0:270, x1:370, up:312, low:368, mid:325 };
+  const lowC = L.mid + (afro ? 20 : 17), upD = afro ? 8 : 6;
+  ctx.fillStyle = P.lip2; ctx.beginPath(); ctx.moveTo(L.x0,325); ctx.quadraticCurveTo(320,L.low,L.x1,325); ctx.quadraticCurveTo(320,lowC,L.x0,325); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = P.lip; ctx.beginPath(); ctx.moveTo(L.x0,325); ctx.quadraticCurveTo(294,L.up,320,L.up+upD); ctx.quadraticCurveTo(346,L.up,L.x1,325); ctx.quadraticCurveTo(320,lowC,L.x0,325); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(L.x0,325); ctx.quadraticCurveTo(320,lowC,L.x1,325); ctx.stroke();
+  // sourcils
+  ctx.strokeStyle = P.brow; ctx.lineCap = 'round'; ctx.lineWidth = afro ? 9 : 7;
+  ctx.beginPath(); ctx.moveTo(212,166); ctx.quadraticCurveTo(252,148,292,164); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(348,164); ctx.quadraticCurveTo(388,148,428,166); ctx.stroke();
+  // yeux animés (image miroir : l'œil gauche de l'utilisateur est dessiné à gauche)
+  for (const [x, cl] of [[252, lidOf(scoreL)], [388, lidOf(scoreR)]]) { ctx.save(); ctx.translate(x, 206); ctx.scale(0.3, 0.3); drawEye(0, 0, cl, gazeX, false); ctx.restore(); }
+  // cheveux devant : recouvrent le haut de la tête
+  ctx.fillStyle = P.hair; ctx.beginPath(); ctx.moveTo(183,196);
+  ctx.bezierCurveTo(180,100,238,36,320,36); ctx.bezierCurveTo(402,36,460,100,457,196);
+  if (afro) { ctx.bezierCurveTo(448,140,400,104,320,104); ctx.bezierCurveTo(240,104,192,140,183,196); }
+  else { ctx.bezierCurveTo(452,150,420,118,372,108); ctx.bezierCurveTo(330,136,262,132,214,112); ctx.bezierCurveTo(196,132,186,164,183,196); }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+// Forme du cadre : ovale horizontal (640×480) pour les yeux et la caméra, ovale vertical (480×640) pour le visage entier
+function setShape(face) {
+  const W = face ? 480 : 640, H = face ? 640 : 480;
+  if (view.width !== W || view.height !== H) { view.width = W; view.height = H; document.querySelector('.vid').classList.toggle('portrait', face); }
+}
+function drawEyes() {
+  setShape(P.mode !== 'eyes');
+  if (P.mode === 'eyes') {                       // Regard 1 / 2 : les yeux seuls, en grand
+    ctx.fillStyle = P.bg; ctx.fillRect(0, 0, view.width, view.height);
+    // image miroir : l'œil gauche de l'utilisateur est dessiné à gauche
+    drawEye(180, 260, lidOf(scoreL), gazeX, true);
+    drawEye(460, 260, lidOf(scoreR), gazeX, true);
+  } else drawFullFace();                          // Visage 1 / 2 : visage entier
+}
+
+// ── Étalonnage de la sortie (la détection, elle, ne change pas) ───────────
+// Les yeux ouverts au repos n'ont jamais un score de fermeture à 0 : on apprend ce niveau « ouvert » (le plus bas vu,
+// qui remonte très lentement) et on étire la plage utile sur 0..127 pour que les positions extrêmes donnent 127 et 0.
+let cOpen = 0.15;
+function openness127(c) {
+  if (c < cOpen) cOpen = c;
+  else if (c < 0.35) cOpen += (c - cOpen) * 0.0005;
+  const lo = Math.min(cOpen + 0.04, 0.3), hi = 0.7;
+  const t = Math.max(0, Math.min(1, (c - lo) / (hi - lo)));
+  return Math.round(127 * (1 - t));
+}
+// ── Détection ────────────────────────────────────────────────────────────
+let landmarker = null, lastT = -1, running = false, fileset = null, delegate = 'GPU', switching = false;
+const makeLandmarker = del => FaceLandmarker.createFromOptions(fileset, {
+  baseOptions: { modelAssetPath: './face_landmarker.task', delegate: del },
+  outputFaceBlendshapes: true, runningMode: 'VIDEO', numFaces: 1
+});
+// Si le GPU échoue en cours de route (certains mobiles), repli automatique sur le processeur
+async function fallbackCPU() {
+  switching = true;
+  try { landmarker = await makeLandmarker('CPU'); delegate = 'CPU'; } finally { switching = false; }
+}
+
+async function start() {
+  if (running) return;
+  $('start').hidden = true;
+  try {
+    status('Chargement du modèle…');
+    const fs = await FilesetResolver.forVisionTasks('.');
+    fileset = fs;
+    try { landmarker = await makeLandmarker('GPU'); delegate = 'GPU'; }
+    catch (e) { landmarker = await makeLandmarker('CPU'); delegate = 'CPU'; }
+    status('Caméra…');
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
+    await video.play();
+    running = true; status('Ouvrez et fermez les yeux');
+  } catch (err) {
+    status('Erreur : ' + (err && err.message || err));
+    vidBox.classList.remove('pseudo-fs');
+    $('start').hidden = false;
+  }
+}
+$('start').onclick = start;
+start();
+
+function frame() {
+  if (running && !switching && video.readyState >= 2 && video.currentTime !== lastT) {
+    lastT = video.currentTime;
+    const now = performance.now();
+    let res;
+    try { res = landmarker.detectForVideo(video, now); }
+    catch (e) { if (delegate === 'GPU') fallbackCPU(); res = null; }
+    const bs = res && res.faceBlendshapes && res.faceBlendshapes[0];
+    if (bs) {
+      const get = n => (bs.categories.find(c => c.categoryName === n) || {}).score || 0;
+      scoreL = get('eyeBlinkLeft'); scoreR = get('eyeBlinkRight');
+      $('barL').style.width = (scoreL * 100) + '%'; $('barR').style.width = (scoreR * 100) + '%';
+      // regard (affichage seulement, aucun son) : figé quand les yeux sont fermés
+      if (Math.max(scoreL, scoreR) < 0.35) {
+        const g = gazeScores(get);
+        gazeX = Math.max(-1, Math.min(1, (g.right - g.left) * 1.6));
+      }
+      sendValue(openness127(blinkScore(scoreL, scoreR, mode)));
+    }
+  }
+  if (showCam) setShape(false);
+  if (showCam && running) {
+    ctx.save(); ctx.translate(view.width, 0); ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, view.width, view.height); ctx.restore();
+  } else if (showCam) {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.width, view.height);
+  } else {
+    drawEyes();
+  }
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>
