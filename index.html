@@ -48,10 +48,10 @@
   input[type=text], input[type=number] { background:#262932; color:var(--fg); border:1px solid #363a46; border-radius:8px; padding:7px 9px; font:inherit; width:100%; }
   [hidden] { display:none !important; }
   /* Pause / Reprise : en bas à droite de l'image, décalé à gauche de l'icône de sortie en plein écran */
-  #pause { position:absolute; right:14px; bottom:14px; z-index:7; padding:8px 14px; background:rgba(0,0,0,.55); color:#fff; border-color:rgba(255,255,255,.35); opacity:.7; }
+  #pause { position:fixed; right:14px; bottom:72px; z-index:7; padding:8px 14px; background:rgba(0,0,0,.55); color:#fff; border-color:rgba(255,255,255,.35); opacity:.7; }
   #pause:hover, #pause:focus-visible, #pause.on { opacity:1; }
   #pause.on { background:var(--acc); color:#001317; border-color:var(--acc); font-weight:600; }
-  .vid:fullscreen #pause, .vid:-webkit-full-screen #pause, .vid.pseudo-fs #pause { right:62px; }
+  .vid:fullscreen #pause, .vid:-webkit-full-screen #pause, .vid.pseudo-fs #pause { right:62px; bottom:14px; }
   .duo { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
   footer a { color:#a9b6ff; text-decoration:underline; text-underline-offset:3px; }
   footer a:hover { color:#fff; }
