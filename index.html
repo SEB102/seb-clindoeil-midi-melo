@@ -173,10 +173,10 @@ function pushDest() {
 }
 for (const id of ['oHost', 'oPort', 'oAddr']) $(id).onchange = pushDest;
 // 127 = yeux grands ouverts, 0 = yeux fermés ; envoyé à chaque changement de valeur entière
-function rawSend(v, force) {
+function rawSend(v) {
   if ($('out').value === 'audio') return;   // l'audio est géré par audioUpdate
-  if ($('out').value === 'midi') return sendMidi(v, force);
-  if (!force && v === lastSent) return;
+  if ($('out').value === 'midi') return sendMidi(v);
+  if (v === lastSent) return;
   $('oscV').textContent = v; $('barV').style.width = (v / 127 * 100) + '%';
   if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'v', v })); lastSent = v; emitted = true; }
 }
@@ -192,8 +192,7 @@ function drawDelay() {
 $('vflow').onchange = () => { $('vflowOpts').hidden = !$('vflow').checked; $('flowRow').hidden = $('vflow').checked; curDelay = drawDelay(); };
 $('flow').oninput = () => { const f = +$('flow').value; $('flowV').textContent = f ? f + ' ms' : 'libre'; curDelay = drawDelay(); };
 curDelay = +$('flow').value;
-let held = null;                      // dernière valeur des yeux : rejouée à chaque pulsation du flux
-function sendValue(v) { latest = v; held = v; }
+function sendValue(v) { latest = v; }
 let paused = false;
 function togglePause() {
   paused = !paused;
@@ -210,7 +209,7 @@ let gzSince = null, gzArmed = true;
 function gazeToggle(now) {
   const m = $('gz').value;
   if (m === 'off') { gzSince = null; gzArmed = true; return; }
-  const d = m === 'left' ? -gazeX : gazeX;               // gazeX > 0 : regard vers la droite (sens inversé après retour de l'utilisateur)
+  const d = m === 'left' ? -gazeX : gazeX;               // gazeX > 0 : regard vers la droite
   if (d >= 0.8) {
     if (gzSince === null) gzSince = now;
     else if (gzArmed && now - gzSince >= 400) { gzArmed = false; togglePause(); }
@@ -219,20 +218,12 @@ function gazeToggle(now) {
     if (d <= 0.3) gzArmed = true;
   }
 }
-// Flux > 0 : pulsation. À chaque fin de délai, la note (ou la valeur) correspondant à la position actuelle des yeux est rejouée, même si elle n'a pas changé.
-// Flux = 0 (« libre ») : comportement d'origine, on n'envoie que lorsque la valeur change.
 setInterval(() => {
-  if (paused) return;
+  if (paused || latest === null) return;
   const now = performance.now();
-  if (curDelay > 0) {
-    if (held === null || now - lastFlowT < curDelay) return;
-    lastFlowT = now; rawSend(held, true); audioUpdate(held, true);
-    curDelay = drawDelay();                                  // flux variable : nouveau délai tiré au hasard après chaque note
-  } else {
-    if (latest === null) return;
-    const v = latest; latest = null; lastFlowT = now; rawSend(v); audioUpdate(v);
-    curDelay = drawDelay();
-  }
+  if (now - lastFlowT < curDelay) return;
+  const v = latest; latest = null; lastFlowT = now; emitted = false; rawSend(v); audioUpdate(v);
+  if (emitted) curDelay = drawDelay();                      // nouveau délai seulement si quelque chose a été joué ou envoyé
 }, 5);
 // ── Sortie audio : piano (Salamander Grand Piano via Tone.js, comme les web-thérémines) ──
 // La hauteur suit la même répartition que les notes MIDI (gamme, note mini / maxi). Une note est jouée à chaque changement de note.
@@ -250,11 +241,11 @@ function initPiano() {
 }
 for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, () => { if (window.Tone) Tone.start(); }, { passive: true });
 initPiano();
-function audioUpdate(v, force) {
+function audioUpdate(v) {
   if ($('out').value !== 'audio' || !pianoReady) return;
   const list = noteList(); if (!list.length) return;
   const n = list[Math.round(v / 127 * (list.length - 1))];
-  if (!force && n === lastAudioN) return;
+  if (n === lastAudioN) return;
   lastAudioN = n; emitted = true;
   piano.triggerAttackRelease(440 * Math.pow(2, (n - 69) / 12), 0.55, undefined, 1);
 }
@@ -328,17 +319,17 @@ function noteList() {
   for (let n = lo; n <= hi; n++) if (iv.includes(((n - root) % 12 + 12) % 12)) out.push(n);
   return out;
 }
-function sendMidi(v, force) {
+function sendMidi(v) {
   const kind = $('mkind').value;
   if (kind === 'cc') {
-    if (!force && v === lastSent) return;
+    if (v === lastSent) return;
     if (midiReady()) { midiOut({ kind: 'cc', ch: mval('mch'), n: mval('mn'), v }); lastSent = v; emitted = true; }
     $('oscV').textContent = v; $('barV').style.width = (v / 127 * 100) + '%';
   } else {
     // Note : la valeur 0..127 est répartie sur les notes de la gamme entre note mini et note maxi
     const list = noteList(); if (!list.length) return;
     const n = list[Math.round(v / 127 * (list.length - 1))];
-    if (!force && noteOn && n === lastN && mval('mch') === lastCh) return;
+    if (noteOn && n === lastN && mval('mch') === lastCh) return;
     const ch = mval('mch');
     if (midiReady()) {
       if (noteOn) midiOut({ kind: 'note', on: false, ch: lastCh, n: lastN, v: 0 });
