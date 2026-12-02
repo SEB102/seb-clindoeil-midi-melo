@@ -205,12 +205,12 @@ function togglePause() {
 }
 $('pause').onclick = togglePause;
 // Regard franc tout à gauche ou tout à droite (au choix), tenu ~0,4 s : bascule Pause / Reprise.
-// Pour rebasculer, il faut d'abord revenir vers le centre. Gauche / droite = sens de l'iris dessiné à l'écran.
+// Pour rebasculer, il faut d'abord revenir vers le centre. Gauche / droite = côté où l'utilisateur regarde.
 let gzSince = null, gzArmed = true;
 function gazeToggle(now) {
   const m = $('gz').value;
   if (m === 'off') { gzSince = null; gzArmed = true; return; }
-  const d = m === 'left' ? gazeX : -gazeX;               // gazeX > 0 : l'iris est dessiné vers la gauche
+  const d = m === 'left' ? -gazeX : gazeX;               // gazeX > 0 : regard vers la droite (sens inversé après retour de l'utilisateur)
   if (d >= 0.8) {
     if (gzSince === null) gzSince = now;
     else if (gzArmed && now - gzSince >= 400) { gzArmed = false; togglePause(); }
