@@ -241,6 +241,7 @@ function refreshPorts() {
   if (ws && ws.readyState === 1) add('srv', 'SEB-CLINDOEIL (port virtuel, serveur local)');
   if (midiAccess) for (const o of midiAccess.outputs.values()) add('wm:' + o.id, o.name);
   if (!sel.options.length) add('', 'Aucun port disponible');
+  if (midiAccess) $('mportS').textContent = sel.value ? '' : '(aucun port : Mac = activez le pilote IAC ; Windows = lancez loopMIDI et créez un port)';
   if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
 }
 async function initWebMidi() {

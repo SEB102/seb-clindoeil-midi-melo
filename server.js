@@ -17,6 +17,7 @@ udp.on('error', e => console.error('UDP :', e.message));
 // Sortie MIDI : petit programme CoreMIDI qui crée le port virtuel « SEB-CLINDOEIL »
 let midi = null;
 function startMidi() {
+  if (process.platform !== 'darwin') return;   // Windows / autres : le MIDI passe par le Web MIDI du navigateur (loopMIDI)
   const bin = path.join(__dirname, 'midiout');
   if (!fs.existsSync(bin)) {
     spawnSync('clang', ['-o', bin, path.join(__dirname, 'midiout.c'), '-framework', 'CoreMIDI', '-framework', 'CoreFoundation'],
