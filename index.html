@@ -114,8 +114,8 @@
       <div class="row" id="mnRow"><span id="mnLabel">Numéro de contrôleur</span><input type="number" id="mn" value="1" min="0" max="127"></div>
     </div>
     <div class="row" id="volRow" hidden><span>Volume <b id="volV">0.30</b></span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.3"></div>
-    <div class="row" id="revRow" hidden><span>Réverbe <b id="revV">25 %</b></span><input type="range" id="rev" min="0" max="1" step="0.01" value="0.25" title="Quantité de réverbération (0 = aucune)"></div>
-    <div class="row" id="roomRow" hidden><span>Salle</span><select id="room"><option value="salle">Salle de musique de chambre</option><option value="concert">Salle de concert</option><option value="theatre">Théâtre d'été</option></select></div>
+    <div class="row" id="revRow" hidden><span>Réverbe <b id="revV">40 %</b></span><input type="range" id="rev" min="0" max="1" step="0.01" value="0.4" title="Quantité de réverbération (0 = aucune)"></div>
+    <div class="row" id="roomRow" hidden><span>Salle</span><select id="room"><option value="aucune">Aucune</option><option value="salle" selected>Salle de musique de chambre</option><option value="pierre">Salle voûtée (Oxford)</option><option value="cathedrale">Cathédrale (York)</option></select></div>
     <div class="row"><span>Pause / Reprise par le regard</span><select id="gz"><option value="off">Désactivé</option><option value="left">Regard à gauche</option><option value="right">Regard à droite</option></select></div>
     <!-- Flux variable : masqué pour le moment (retirer l'attribut hidden pour le réafficher) -->
     <label class="chk" hidden><input type="checkbox" id="vflow"> Flux variable (au hasard après chaque note)</label>
@@ -137,7 +137,7 @@
 <footer>
   SEB-CLINDOEIL-MIDI-MÉLO · Sébastien Gay · Décembre 2026 · <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">Licence CC BY-NC 4.0</a><br>
   Piano : <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano</a> par Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>) · Détection : <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker" target="_blank" rel="noopener">MediaPipe Face Landmarker</a> par Google (<a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>)
-<br>Salles de réverbération : <a href="https://zenodo.org/records/4007388" target="_blank" rel="noopener">Detmold Spatial Room Impulse Responses</a> (Université de musique de Detmold, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> ; extraits raccourcis et rééchantillonnés)</footer>
+<br>Salles de réverbération (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> ; extraits raccourcis et rééchantillonnés) : <a href="https://zenodo.org/records/4007388" target="_blank" rel="noopener">Detmold Spatial Room Impulse Responses</a> (S. V. Amengual Gari, B. Sahin, D. Eddy, M. Kob) · <a href="https://zenodo.org/records/7560885" target="_blank" rel="noopener">House of Commons – Acoustic Reconstruction</a> (A. Foteinou, D. Murphy, J. P. D. Cooper), Divinity School d'Oxford · <a href="https://zenodo.org/records/4040994" target="_blank" rel="noopener">The Acoustic Environment of York Minster's Chapter House</a> (L. Álvarez-Morales, M. Lopez, Á. Álvarez-Corbacho)</footer>
 
 <script src="Tone.js"></script>
 <script src="clindoeil-core.js"></script>
@@ -237,7 +237,14 @@ function noiseIR() {   // réponse de secours (bruit décroissant) tant que la v
   for (let k = 0; k < 2; k++) { const x = b.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { lp += (0.6 - 0.45 * i / n) * ((Math.random() * 2 - 1) - lp); x[i] = i < 0.02 * sr ? 0 : 1.6 * lp * Math.pow(1 - i / n, 2.5); } }
   return b;
 }
-function loadRoom() { const r = $('room').value; try { localStorage.setItem('seb-salle', r); } catch (e) {} if (reverb) reverb.load('ir-' + r + '.wav').catch(() => {}); }
+function syncRevRow() { $('revRow').hidden = $('out').value !== 'audio' || $('room').value === 'aucune'; }
+function loadRoom() {
+  const r = $('room').value, none = r === 'aucune';
+  try { localStorage.setItem('seb-salle', r); } catch (e) {}
+  if (revOut) revOut.gain.value = none ? 0 : +$('rev').value;
+  syncRevRow();
+  if (!none && reverb) reverb.load('ir-' + r + '.wav').catch(() => {});
+}
 function initPiano() {
   if (piano || !window.Tone) return;
   pianoGain = new Tone.Gain(+$('vol').value * GAIN_MAKEUP_PIANO).toDestination();
@@ -266,7 +273,7 @@ function audioUpdate(v) {
 function setPan(x) { if (panner) panner.pan.rampTo(Math.max(-1, Math.min(1, (x - 0.5) * 1.6)), 0.06); }
 function audioMute() { if (piano && pianoReady) piano.releaseAll(); lastAudioN = -1; }
 $('room').onchange = loadRoom;
-$('rev').oninput = () => { const x = +$('rev').value; $('revV').textContent = Math.round(x * 100) + ' %'; if (revOut) revOut.gain.value = x; };
+$('rev').oninput = () => { const x = +$('rev').value; $('revV').textContent = Math.round(x * 100) + ' %'; if (revOut) revOut.gain.value = $('room').value === 'aucune' ? 0 : x; };
 $('vol').oninput = () => { const x = +$('vol').value; $('volV').textContent = x.toFixed(2); if (pianoGain) pianoGain.gain.value = x * GAIN_MAKEUP_PIANO; };
 // ── Sortie MIDI directe : port virtuel « SEB-CLINDOEIL » ──
 // Contrôleur : la valeur 0..127 suit la paupière. Note : elle est répartie sur les notes de la gamme choisie.
@@ -274,7 +281,7 @@ let noteOn = false;
 const mval = id => Math.round(+$(id).value) || 0;
 function updateOut() {
   const o = $('out').value, midi = o === 'midi', audio = o === 'audio';
-  $('midiOpts').hidden = o === 'osc'; $('oscOpts').hidden = o !== 'osc'; $('volRow').hidden = !audio; $('revRow').hidden = !audio; $('roomRow').hidden = !audio;
+  $('midiOpts').hidden = o === 'osc'; $('oscOpts').hidden = o !== 'osc'; $('volRow').hidden = !audio; $('revRow').hidden = !audio || $('room').value === 'aucune'; $('roomRow').hidden = !audio;
   $('mkindRow').hidden = audio; $('mchRow').hidden = audio; $('mportRow').hidden = !midi; $('valRow').hidden = midi; $('connRow').hidden = o !== 'osc';
   $('mnRow').hidden = audio || $('mkind').value !== 'cc';
   $('noteOpts').hidden = !audio && $('mkind').value !== 'note';
