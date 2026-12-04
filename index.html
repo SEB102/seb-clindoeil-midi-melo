@@ -114,6 +114,7 @@
       <div class="row" id="mnRow"><span id="mnLabel">Numéro de contrôleur</span><input type="number" id="mn" value="1" min="0" max="127"></div>
     </div>
     <div class="row" id="volRow" hidden><span>Volume <b id="volV">0.30</b></span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.3"></div>
+    <div class="row" id="revRow" hidden><span>Réverbe <b id="revV">25 %</b></span><input type="range" id="rev" min="0" max="1" step="0.01" value="0.25" title="Quantité de réverbération (0 = aucune)"></div>
     <div class="row"><span>Pause / Reprise par le regard</span><select id="gz"><option value="off">Désactivé</option><option value="left">Regard à gauche</option><option value="right">Regard à droite</option></select></div>
     <!-- Flux variable : masqué pour le moment (retirer l'attribut hidden pour le réafficher) -->
     <label class="chk" hidden><input type="checkbox" id="vflow"> Flux variable (au hasard après chaque note)</label>
@@ -229,16 +230,17 @@ setInterval(() => {
 // ── Sortie audio : piano (Salamander Grand Piano via Tone.js, comme les web-thérémines) ──
 // La hauteur suit la même répartition que les notes MIDI (gamme, note mini / maxi). Une note est jouée à chaque changement de note.
 const GAIN_MAKEUP_PIANO = 5.01;   // même compensation de niveau que les web-thérémines
-let piano = null, pianoGain = null, pianoReady = false, lastAudioN = -1;
+let piano = null, pianoGain = null, reverb = null, pianoReady = false, lastAudioN = -1;
 function initPiano() {
   if (piano || !window.Tone) return;
   pianoGain = new Tone.Gain(+$('vol').value * GAIN_MAKEUP_PIANO).toDestination();
+  reverb = new Tone.Reverb({ decay: 2.2, preDelay: 0.01 }); reverb.wet.value = +$('rev').value; reverb.connect(pianoGain); reverb.generate();
   piano = new Tone.Sampler({
     urls: { C4: 'piano-C4.mp3', 'D#4': 'piano-Ds4.mp3', 'F#4': 'piano-Fs4.mp3', A4: 'piano-A4.mp3' },
     baseUrl: './', attack: 0, release: 0.7,
     onload: () => { pianoReady = true; },
     onerror: e => console.error('Chargement du piano impossible', e)
-  }).connect(pianoGain);
+  }).connect(reverb);
 }
 for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, () => { if (window.Tone) Tone.start(); }, { passive: true });
 initPiano();
@@ -251,6 +253,7 @@ function audioUpdate(v) {
   piano.triggerAttackRelease(440 * Math.pow(2, (n - 69) / 12), 0.55, undefined, 1);
 }
 function audioMute() { if (piano && pianoReady) piano.releaseAll(); lastAudioN = -1; }
+$('rev').oninput = () => { const x = +$('rev').value; $('revV').textContent = Math.round(x * 100) + ' %'; if (reverb) reverb.wet.value = x; };
 $('vol').oninput = () => { const x = +$('vol').value; $('volV').textContent = x.toFixed(2); if (pianoGain) pianoGain.gain.value = x * GAIN_MAKEUP_PIANO; };
 // ── Sortie MIDI directe : port virtuel « SEB-CLINDOEIL » ──
 // Contrôleur : la valeur 0..127 suit la paupière. Note : elle est répartie sur les notes de la gamme choisie.
@@ -258,7 +261,7 @@ let noteOn = false;
 const mval = id => Math.round(+$(id).value) || 0;
 function updateOut() {
   const o = $('out').value, midi = o === 'midi', audio = o === 'audio';
-  $('midiOpts').hidden = o === 'osc'; $('oscOpts').hidden = o !== 'osc'; $('volRow').hidden = !audio;
+  $('midiOpts').hidden = o === 'osc'; $('oscOpts').hidden = o !== 'osc'; $('volRow').hidden = !audio; $('revRow').hidden = !audio;
   $('mkindRow').hidden = audio; $('mchRow').hidden = audio; $('mportRow').hidden = !midi; $('valRow').hidden = midi; $('connRow').hidden = o !== 'osc';
   $('mnRow').hidden = audio || $('mkind').value !== 'cc';
   $('noteOpts').hidden = !audio && $('mkind').value !== 'note';
